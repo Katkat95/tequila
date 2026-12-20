@@ -340,10 +340,18 @@ async fn pc_checks(
     console: String,
     texture: String,
     upscaler: Option<String>,
+    upscaler_mode: Option<String>,
 ) -> Reply<Vec<pcsetup::Check>> {
     let root = runtime_root(&state, &config);
     async_runtime::spawn_blocking(move || {
-        pcsetup::run_checks(&config, &root, &console, &texture, upscaler.as_deref().unwrap_or(""))
+        pcsetup::run_checks(
+            &config,
+            &root,
+            &console,
+            &texture,
+            upscaler.as_deref().unwrap_or(""),
+            upscaler_mode.as_deref().unwrap_or(""),
+        )
     })
     .await
     .map_err(|error| error.to_string())

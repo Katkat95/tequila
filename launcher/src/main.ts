@@ -7,6 +7,7 @@ import tequilaLogoUrl from './assets/tequila-logo.png'
 import cinemaStageUrl from './assets/cinema-stage.jpg'
 import { initLiquidGlass } from './liquid-glass'
 import { LAUNCHER_LANGUAGES, getLanguagePreference, readLanguagePreference, setLanguage, watchDom } from './i18n'
+import { recommendedPresetFor } from './preset'
 import { playSignatureSplash } from './splash'
 import {
   advancedEngineFields,
@@ -3760,6 +3761,7 @@ async function resetActiveSettingsTab(): Promise<void> {
 
 let setupChecks: SetupCheck[] = []
 let setupLoading = false
+let setupPending = false
 let setupBusy: string | null = null
 let setupResults: Record<string, string> = {}
 let saveSources: SaveSource[] | null = null
@@ -3798,42 +3800,21 @@ async function refreshVodkaPreview(): Promise<void> {
   }
 }
 
-function parseResolutionHeight(resolution: string): number | null {
-  const match = resolution.trim().match(/^(\d+)\s*[xX×]\s*(\d+)$/)
-  if (!match) return null
-  const w = Number(match[1])
-  const h = Number(match[2])
-  return w > 0 && h > 0 ? h : null
-}
-
-function isUpscalerActive(upscaler: string): boolean {
-  const normalized = upscaler.trim().toLowerCase()
-  return (
-    normalized === 'dlss' ||
-    normalized === 'fsr' ||
-    normalized === 'xess' ||
-    normalized === 'auto' ||
-    normalized === 'default'
+/** Mirrors `pcsetup::recommended_preset_for_ex` (Rust): console and texture detail by VRAM, resolution, upscaler, and upscaler mode. */
+function recommendedPreset(): { console: string; texture: string } | null {
+  return recommendedPresetFor(
+    hardware?.vramBytes ?? 0,
+    config.launch.resolution,
+    settingValue('upscaler'),
+    settingValue('upscaler_mode'),
   )
 }
 
-/** Mirrors `pcsetup::recommended_preset_for` (Rust): console and texture detail by VRAM, resolution, and upscaler. */
-function recommendedPreset(): { console: string; texture: string } | null {
-  const gb = (hardware?.vramBytes ?? 0) / 2 ** 30
-  if (gb <= 0) return null
-  if (gb < 7) return { console: 'series-s', texture: '2 levels down' }
-  if (gb < 11) {
-    const height = parseResolutionHeight(config.launch.resolution)
-    if ((height !== null && height <= 1080) || isUpscalerActive(settingValue('upscaler'))) {
-      return null
-    }
-    return { console: 'series-s', texture: 'default' }
-  }
-  return null
-}
-
 async function refreshSetup(): Promise<void> {
-  if (setupLoading) return
+  if (setupLoading) {
+    setupPending = true
+    return
+  }
   setupLoading = true
   if (tab === 'Setup') renderPane()
   try {
@@ -3843,6 +3824,7 @@ async function refreshSetup(): Promise<void> {
         console: config.launch.console,
         texture: settingValue('texture_detail'),
         upscaler: settingValue('upscaler'),
+        upscalerMode: settingValue('upscaler_mode'),
       }),
       config.paths.dataDir
         ? invoke<SaveSource[]>('find_saves', { dataDir: config.paths.dataDir, extra: savesExtra })
@@ -3855,6 +3837,11 @@ async function refreshSetup(): Promise<void> {
     setNotice(error, true)
   } finally {
     setupLoading = false
+    if (setupPending) {
+      setupPending = false
+      void refreshSetup()
+      return
+    }
     if (tab === 'Setup') renderPane()
     updateSetupBadge()
   }

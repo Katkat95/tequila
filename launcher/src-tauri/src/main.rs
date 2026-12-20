@@ -334,11 +334,19 @@ fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
 }
 
 #[tauri::command]
-async fn pc_checks(state: State<'_, Launcher>, config: Config, console: String, texture: String) -> Reply<Vec<pcsetup::Check>> {
+async fn pc_checks(
+    state: State<'_, Launcher>,
+    config: Config,
+    console: String,
+    texture: String,
+    upscaler: Option<String>,
+) -> Reply<Vec<pcsetup::Check>> {
     let root = runtime_root(&state, &config);
-    async_runtime::spawn_blocking(move || pcsetup::run_checks(&config, &root, &console, &texture))
-        .await
-        .map_err(|error| error.to_string())
+    async_runtime::spawn_blocking(move || {
+        pcsetup::run_checks(&config, &root, &console, &texture, upscaler.as_deref().unwrap_or(""))
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

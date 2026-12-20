@@ -3798,12 +3798,37 @@ async function refreshVodkaPreview(): Promise<void> {
   }
 }
 
-/** Mirrors `pcsetup::recommended_preset` (Rust): console and texture detail by VRAM. */
+function parseResolutionHeight(resolution: string): number | null {
+  const match = resolution.trim().match(/^(\d+)\s*[xX×]\s*(\d+)$/)
+  if (!match) return null
+  const w = Number(match[1])
+  const h = Number(match[2])
+  return w > 0 && h > 0 ? h : null
+}
+
+function isUpscalerActive(upscaler: string): boolean {
+  const normalized = upscaler.trim().toLowerCase()
+  return (
+    normalized === 'dlss' ||
+    normalized === 'fsr' ||
+    normalized === 'xess' ||
+    normalized === 'auto' ||
+    normalized === 'default'
+  )
+}
+
+/** Mirrors `pcsetup::recommended_preset_for` (Rust): console and texture detail by VRAM, resolution, and upscaler. */
 function recommendedPreset(): { console: string; texture: string } | null {
   const gb = (hardware?.vramBytes ?? 0) / 2 ** 30
   if (gb <= 0) return null
   if (gb < 7) return { console: 'series-s', texture: '2 levels down' }
-  if (gb < 11) return { console: 'series-s', texture: 'default' }
+  if (gb < 11) {
+    const height = parseResolutionHeight(config.launch.resolution)
+    if ((height !== null && height <= 1080) || isUpscalerActive(settingValue('upscaler'))) {
+      return null
+    }
+    return { console: 'series-s', texture: 'default' }
+  }
   return null
 }
 
@@ -3817,6 +3842,7 @@ async function refreshSetup(): Promise<void> {
         config,
         console: config.launch.console,
         texture: settingValue('texture_detail'),
+        upscaler: settingValue('upscaler'),
       }),
       config.paths.dataDir
         ? invoke<SaveSource[]>('find_saves', { dataDir: config.paths.dataDir, extra: savesExtra })
